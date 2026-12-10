@@ -4,6 +4,8 @@ A browser-based personal ledger built with React and Vite. Add income and expens
 
 The app is divided into Dashboard, Transactions, Import statements, and Reports pages. Long transaction and import-review tables are paginated.
 
+For each imported statement, choose its currency and enter a rate into the currently selected ledger currency. The app converts every row in that statement, while retaining the original amount, currency, and rate for reference and CSV export. No exchange rates are fetched automatically.
+
 ## Run locally
 
 ```sh

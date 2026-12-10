@@ -1,6 +1,6 @@
 import TransactionTable from '../components/organisms/TransactionTable.jsx';
 
-export default function TransactionsPage({ transactions, month, categories, currency, onDelete }) {
+export default function TransactionsPage({ transactions, month, categories, currency, onDelete, onClear }) {
   return (
     <TransactionTable
       transactions={transactions}
@@ -8,6 +8,7 @@ export default function TransactionsPage({ transactions, month, categories, curr
       categories={categories}
       currency={currency}
       onDelete={onDelete}
+      onClear={onClear}
     />
   );
 }

@@ -18,12 +18,12 @@ export const CATEGORIES = [
 ];
 
 export const CURRENCIES = [
-  { symbol: '₦', name: 'Naira' },
-  { symbol: '$', name: 'Dollar' },
-  { symbol: '£', name: 'Pound' },
-  { symbol: '€', name: 'Euro' },
-  { symbol: 'GH₵', name: 'Cedi' },
-  { symbol: 'KSh', name: 'Shilling' },
+  { code: 'NGN', symbol: '₦', name: 'Naira' },
+  { code: 'USD', symbol: '$', name: 'Dollar' },
+  { code: 'GBP', symbol: '£', name: 'Pound' },
+  { code: 'EUR', symbol: '€', name: 'Euro' },
+  { code: 'GHS', symbol: 'GH₵', name: 'Cedi' },
+  { code: 'KES', symbol: 'KSh', name: 'Shilling' },
 ];
 
 const KEYWORDS = [
@@ -31,10 +31,10 @@ const KEYWORDS = [
   ['Fees & Charges', /fee|charge|vat|stamp duty|commission|sms alert/i],
   ['Airtime & Data', /airtime|data bundle|mtn|glo |airtel|9mobile|vtu/i],
   ['Bills & Utilities', /electric|nepa|ikedc|ekedc|dstv|gotv|startimes|water|utility|bill|netflix|spotify/i],
-  ['Transport', /uber|bolt|taxi|bus|ride|brt|transport/i],
+  ['Transport', /uber|bolt|taxi|bus|ride|fare|brt|transport/i],
   ['Fuel', /fuel|petrol|filling station|total energies|oando|conoil/i],
-  ['Groceries', /supermarket|shoprite|market|grocer|spar |justrite/i],
-  ['Food & Dining', /restaurant|chicken|kfc|food|cafe|pizza|bukka|eatery|dominos|domino/i],
+  ['Groceries', /supermarket|shoprite|market|provisions|food stuffs|grocer|spar |justrite/i],
+  ['Food & Dining', /restaurant|chicken|kfc|food|cafe|pizza|bukka|chowdeck|eatery|dominos|domino/i],
   ['Health', /pharmacy|hospital|clinic|medic|drug/i],
   ['Rent', /rent/i],
   ['Education', /school|tuition|course|udemy|exam/i],
@@ -299,9 +299,9 @@ export async function readStatement(file) {
   throw new Error(`Unsupported file: ${file.name}`);
 }
 
-export function exportTransactions(transactions) {
+export function exportTransactions(transactions, ledgerCurrency) {
   const rows = [
-    ['Date', 'Description', 'Type', 'Category', 'Amount'],
+    ['Date', 'Description', 'Type', 'Category', 'Amount', 'Ledger currency', 'Original amount', 'Original currency', 'Conversion rate'],
     ...transactions
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date))
@@ -311,6 +311,10 @@ export function exportTransactions(transactions) {
         transaction.type === 'inc' ? 'Income' : 'Expense',
         transaction.category,
         transaction.amount,
+        ledgerCurrency,
+        transaction.originalAmount ?? '',
+        transaction.sourceCurrency ?? '',
+        transaction.exchangeRate ?? '',
       ]),
   ];
   return rows

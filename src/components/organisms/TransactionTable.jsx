@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import Button from '../atoms/Button.jsx';
 import Panel from '../atoms/Panel.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import Pagination from '../molecules/Pagination.jsx';
 import TransactionFilters from '../molecules/TransactionFilters.jsx';
-import { formatMoney } from '../../data/ledger.js';
+import { CURRENCIES, formatMoney } from '../../data/ledger.js';
 
 const PAGE_SIZE = 20;
 
@@ -12,12 +13,15 @@ export default function TransactionTable({
   month,
   currency,
   onDelete,
+  onClear,
   categories,
 }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const visible = transactions
     .filter((item) =>
       (month === 'all' || item.date.startsWith(month)) &&
@@ -35,6 +39,19 @@ export default function TransactionTable({
 
   return (
     <Panel title="Transactions">
+      <div className="transaction-toolbar">
+        <span className="status">
+          {transactions.length} saved transaction{transactions.length === 1 ? '' : 's'}
+        </span>
+        <Button
+          type="button"
+          variant="danger"
+          disabled={!transactions.length}
+          onClick={() => setConfirmClear(true)}
+        >
+          Clear ledger
+        </Button>
+      </div>
       <TransactionFilters
         query={query}
         onQueryChange={setQuery}
@@ -46,7 +63,7 @@ export default function TransactionTable({
       />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Description</th><th>Category</th><th className="right">Amount</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Description</th><th>Category</th><th className="right">Amount</th><th className="right">Actions</th></tr></thead>
           <tbody>
             {!visible.length && (
               <tr>
@@ -66,6 +83,14 @@ export default function TransactionTable({
                 <td><span className="chip">{transaction.category}</span></td>
                 <td className={`amount ${transaction.type === 'inc' ? 'in' : 'out'}`}>
                   {transaction.type === 'inc' ? '+' : '-'}{formatMoney(transaction.amount, currency)}
+                  {transaction.sourceCurrency && transaction.originalAmount !== undefined && (
+                    <span className="conversion-note">
+                      Original: {formatMoney(
+                        transaction.originalAmount,
+                        CURRENCIES.find((item) => item.code === transaction.sourceCurrency)?.symbol || transaction.sourceCurrency,
+                      )} {transaction.sourceCurrency} · rate {transaction.exchangeRate}
+                    </span>
+                  )}
                 </td>
                 <td>
                   <Button
@@ -73,7 +98,7 @@ export default function TransactionTable({
                     variant="link"
                     title="Delete"
                     aria-label={`Delete ${transaction.description}`}
-                    onClick={() => onDelete(transaction.id)}
+                    onClick={() => setPendingDelete(transaction)}
                   >
                     ×
                   </Button>
@@ -90,6 +115,32 @@ export default function TransactionTable({
         pageSize={PAGE_SIZE}
         onPageChange={setPage}
         label="Transactions"
+      />
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        id="delete-transaction"
+        title="Delete transaction?"
+        message={pendingDelete
+          ? `Delete “${pendingDelete.description}”? This transaction will be removed from your ledger.`
+          : ''}
+        confirmLabel="Delete transaction"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) onDelete(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
+      <ConfirmDialog
+        open={confirmClear}
+        id="clear-ledger"
+        title="Clear your ledger?"
+        message={`This will permanently remove all ${transactions.length} saved transaction${transactions.length === 1 ? '' : 's'} from this browser. You can’t undo this.`}
+        confirmLabel="Clear ledger"
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={() => {
+          onClear();
+          setConfirmClear(false);
+        }}
       />
     </Panel>
   );

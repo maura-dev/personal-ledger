@@ -88,12 +88,46 @@ export default function PocketLedgerPage() {
     setTransactions((current) => current.filter((transaction) => transaction.id !== id));
   }
 
+  function changeCurrency(nextCurrency) {
+    const targetCurrency = CURRENCIES.find((item) => item.symbol === nextCurrency);
+    const existing = new Set(transactions.map(getTransactionKey));
+    setCurrency(nextCurrency);
+    setPendingRows((current) => current.map((row) => {
+      const exchangeRate = row.sourceCurrency === targetCurrency?.code ? '1' : '';
+      const rate = Number(exchangeRate);
+      const amount = Number.isFinite(rate) && rate > 0
+        ? Math.round((row.originalAmount * rate + Number.EPSILON) * 100) / 100
+        : null;
+      const updated = { ...row, exchangeRate, amount };
+      const duplicate = amount !== null && existing.has(getTransactionKey(updated));
+      return {
+        ...updated,
+        duplicate,
+        keep: duplicate ? false : row.keep,
+      };
+    }));
+  }
+
+  function clearLedger() {
+    setTransactions([]);
+  }
+
   async function importFiles(files) {
     setStatus('Reading statement…');
     const imported = [];
     for (const file of files) {
       try {
-        imported.push(...await readStatement(file));
+        const batchId = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        const sourceCurrency = CURRENCIES.find((item) => item.symbol === currency)?.code;
+        const fileRows = await readStatement(file);
+        imported.push(...fileRows.map((row) => ({
+          ...row,
+          batchId,
+          statementName: file.name,
+          originalAmount: row.amount,
+          sourceCurrency,
+          exchangeRate: '1',
+        })));
       } catch (error) {
         setStatus(`Could not read ${file.name}: ${error.message}`);
         return;
@@ -109,18 +143,41 @@ export default function PocketLedgerPage() {
       : 'No transactions found. If this is a scanned PDF, use your bank’s CSV export instead.');
   }
 
+  function updateImportBatch(batchId, changes) {
+    const existing = new Set(transactions.map(getTransactionKey));
+    setPendingRows((current) => current.map((row) => {
+      if (row.batchId !== batchId) return row;
+      const sourceCurrency = changes.sourceCurrency ?? row.sourceCurrency;
+      const exchangeRate = changes.exchangeRate ?? row.exchangeRate;
+      const rate = Number(exchangeRate);
+      const amount = Number.isFinite(rate) && rate > 0
+        ? Math.round((row.originalAmount * rate + Number.EPSILON) * 100) / 100
+        : null;
+      const updated = { ...row, sourceCurrency, exchangeRate, amount };
+      const duplicate = amount !== null && existing.has(getTransactionKey(updated));
+      return { ...updated, duplicate, keep: duplicate ? false : row.keep };
+    }));
+  }
+
   async function saveImported() {
-    const selected = pendingRows.filter((row) =>
-      row.keep && row.date && Number.isFinite(row.amount) && row.amount > 0 && row.description.trim());
+    const selectedRows = pendingRows.filter((row) => row.keep);
+    if (selectedRows.some((row) =>
+      !Number.isFinite(Number(row.exchangeRate)) || Number(row.exchangeRate) <= 0 ||
+      !Number.isFinite(row.amount) || row.amount <= 0)) {
+      setStatus('Enter a positive conversion rate and valid amount for each selected transaction.');
+      return;
+    }
+    const selected = selectedRows.filter((row) => row.date && row.description.trim());
     if (!selected.length) {
       setStatus('Select at least one valid transaction to save.');
       return;
     }
     setTransactions((current) => [
       ...current,
-      ...selected.map(({ keep, duplicate, ...transaction }) => ({
+      ...selected.map(({ keep, duplicate, batchId, statementName, ...transaction }) => ({
         ...transaction,
         description: transaction.description.trim(),
+        exchangeRate: Number(transaction.exchangeRate),
         source: 'import',
         id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       })),
@@ -131,7 +188,8 @@ export default function PocketLedgerPage() {
   }
 
   function exportCsv() {
-    const csv = exportTransactions(transactions);
+    const ledgerCurrency = CURRENCIES.find((item) => item.symbol === currency)?.code ?? currency;
+    const csv = exportTransactions(transactions, ledgerCurrency);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -149,7 +207,7 @@ export default function PocketLedgerPage() {
       months={months}
       currency={currency}
       onMonthChange={setMonth}
-      onCurrencyChange={setCurrency}
+      onCurrencyChange={changeCurrency}
       onExport={exportCsv}
     >
       <Routes>
@@ -176,6 +234,7 @@ export default function PocketLedgerPage() {
               categories={CATEGORIES}
               currency={currency}
               onDelete={deleteTransaction}
+              onClear={clearLedger}
             />
           )}
         />
@@ -185,8 +244,10 @@ export default function PocketLedgerPage() {
             <ImportPage
               rows={pendingRows}
               categories={CATEGORIES}
+              currency={currency}
               onFiles={importFiles}
               onRowsChange={setPendingRows}
+              onBatchChange={updateImportBatch}
               onCancel={() => setPendingRows([])}
               onSave={saveImported}
             />
